@@ -2,7 +2,7 @@ import {reservedWords, keywords} from "./identifier.js"
 import {types as tt} from "./tokentype.js"
 import {lineBreak} from "./whitespace.js"
 import {getOptions} from "./options.js"
-import {wordsRegexp} from "./util.js"
+import {wordsRegexp, wordsSet} from "./util.js"
 import {
   SCOPE_TOP, SCOPE_FUNCTION, SCOPE_ASYNC, SCOPE_GENERATOR, SCOPE_SUPER, SCOPE_DIRECT_SUPER,
   SCOPE_ARROW, SCOPE_CLASS_STATIC_BLOCK, SCOPE_CLASS_FIELD_INIT, SCOPE_SWITCH
@@ -21,7 +21,12 @@ export class Parser {
     this.reservedWords = wordsRegexp(reserved)
     let reservedStrict = (reserved ? reserved + " " : "") + reservedWords.strict
     this.reservedWordsStrict = wordsRegexp(reservedStrict)
-    this.reservedWordsStrictBind = wordsRegexp(reservedStrict + " " + reservedWords.strictBind)
+    let reservedStrictBind = reservedStrict + " " + reservedWords.strictBind
+    this.reservedWordsStrictBind = wordsRegexp(reservedStrictBind)
+    // Set-based fast path: see wordsSet() in util.js. Hot in checkLValSimple
+    // on minified bundles where >99% of bindings are short Identifier names
+    // that never match the alternation.
+    this.reservedWordsStrictBindSet = wordsSet(reservedStrictBind)
     this.input = String(input)
 
     // Used to signal to callers of `readWord1` whether the word

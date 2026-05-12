@@ -254,7 +254,7 @@ pp.checkLValSimple = function(expr, bindingType = BIND_NONE, checkClashes) {
 
   switch (expr.type) {
   case "Identifier":
-    if (this.strict && this.reservedWordsStrictBind.test(expr.name))
+    if (this.strict && this.reservedWordsStrictBindSet.has(expr.name))
       this.raiseRecoverable(expr.start, (isBind ? "Binding " : "Assigning to ") + expr.name + " in strict mode")
     if (isBind) {
       if (bindingType === BIND_LEXICAL && expr.name === "let")
