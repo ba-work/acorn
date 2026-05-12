@@ -15,6 +15,13 @@ class Scope {
     this.lexical = []
     // A list of lexically-declared FunctionDeclaration names in the current lexical scope
     this.functions = []
+    // Set companions for O(1) duplicate-detection. The arrays are still
+    // maintained because they preserve insertion order and the SIMPLE_CATCH
+    // check reads `lexical[0]` by index. Hot path on large/minified bundles
+    // where naive `indexOf` made declareName O(N^2) per scope.
+    this.varSet = new Set()
+    this.lexicalSet = new Set()
+    this.functionsSet = new Set()
   }
 }
 
@@ -39,29 +46,33 @@ pp.declareName = function(name, bindingType, pos) {
   let redeclared = false
   if (bindingType === BIND_LEXICAL) {
     const scope = this.currentScope()
-    redeclared = scope.lexical.indexOf(name) > -1 || scope.functions.indexOf(name) > -1 || scope.var.indexOf(name) > -1
+    redeclared = scope.lexicalSet.has(name) || scope.functionsSet.has(name) || scope.varSet.has(name)
     scope.lexical.push(name)
+    scope.lexicalSet.add(name)
     if (this.inModule && (scope.flags & SCOPE_TOP))
       delete this.undefinedExports[name]
   } else if (bindingType === BIND_SIMPLE_CATCH) {
     const scope = this.currentScope()
     scope.lexical.push(name)
+    scope.lexicalSet.add(name)
   } else if (bindingType === BIND_FUNCTION) {
     const scope = this.currentScope()
     if (this.treatFunctionsAsVar)
-      redeclared = scope.lexical.indexOf(name) > -1
+      redeclared = scope.lexicalSet.has(name)
     else
-      redeclared = scope.lexical.indexOf(name) > -1 || scope.var.indexOf(name) > -1
+      redeclared = scope.lexicalSet.has(name) || scope.varSet.has(name)
     scope.functions.push(name)
+    scope.functionsSet.add(name)
   } else {
     for (let i = this.scopeStack.length - 1; i >= 0; --i) {
       const scope = this.scopeStack[i]
-      if (scope.lexical.indexOf(name) > -1 && !((scope.flags & SCOPE_SIMPLE_CATCH) && scope.lexical[0] === name) ||
-          !this.treatFunctionsAsVarInScope(scope) && scope.functions.indexOf(name) > -1) {
+      if (scope.lexicalSet.has(name) && !((scope.flags & SCOPE_SIMPLE_CATCH) && scope.lexical[0] === name) ||
+          !this.treatFunctionsAsVarInScope(scope) && scope.functionsSet.has(name)) {
         redeclared = true
         break
       }
       scope.var.push(name)
+      scope.varSet.add(name)
       if (this.inModule && (scope.flags & SCOPE_TOP))
         delete this.undefinedExports[name]
       if (scope.flags & SCOPE_VAR) break
@@ -72,8 +83,8 @@ pp.declareName = function(name, bindingType, pos) {
 
 pp.checkLocalExport = function(id) {
   // scope.functions must be empty as Module code is always strict.
-  if (this.scopeStack[0].lexical.indexOf(id.name) === -1 &&
-      this.scopeStack[0].var.indexOf(id.name) === -1) {
+  const top = this.scopeStack[0]
+  if (!top.lexicalSet.has(id.name) && !top.varSet.has(id.name)) {
     this.undefinedExports[id.name] = id
   }
 }
